@@ -172,7 +172,7 @@ function generateBlindStructure(buyIn, stackSize, numPlayers, durationMinutes, i
     }
     lastBB = bb;
     const sb = bb / 2;
-    const ante = includeAntes && i >= Math.floor(nPlayLevels / 3) ? bb / 4 : 0;
+    const ante = includeAntes && i >= Math.floor(nPlayLevels / 3) ? sb : 0;
     levels.push({ sb, bb, ante, duration: levelLength, isBreak: false });
     playLevelCount++;
     if (playLevelCount % breakEveryNLevels === 0 && i < nPlayLevels - 1) {
@@ -2876,10 +2876,8 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
         includeAntes
       );
     }
-    // Poker Tour: wherever a level has an ante, it's the small blind.
-    if (gameType === 'pokertour') {
-      levels = levels.map((l) => (l.ante > 0 ? { ...l, ante: l.sb } : l));
-    }
+    // Club rule: ante = small blind for all games, wherever a level has an ante.
+    levels = levels.map((l) => (l.ante > 0 ? { ...l, ante: l.sb } : l));
     onStart({
       gameType,
       buyIn: parseFloat(buyIn),
@@ -3106,7 +3104,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
                       {format === 'freezeout'
                         ? 'No rebuys — once busted, you\'re out.'
                         : format === 'vegas'
-                        ? `Casino-style escalating blinds, ${gameType === 'pokertour' ? 'small-blind ante' : 'full ante'} from level 1. Players can buy back in after busting.`
+                        ? `Casino-style escalating blinds, small-blind ante from level 1. Players can buy back in after busting.`
                         : 'Players can buy back in after busting.'}
                     </div>
                   </div>
@@ -3474,9 +3472,9 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
                   <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2">TARGET DURATION</div>
                   <div className="font-display text-2xl text-emerald-200">
                     {Math.floor(parseInt(duration) / 60)}h {parseInt(duration) % 60}m
-                    {format === 'vegas' && <span className="text-sm text-yellow-100/40 ml-3 font-sans">• Vegas structure, {gameType === 'pokertour' ? 'SB ante' : 'full ante'} from level 1</span>}
+                    {format === 'vegas' && <span className="text-sm text-yellow-100/40 ml-3 font-sans">• Vegas structure, SB ante from level 1</span>}
                     {format !== 'vegas' && !includeAntes && <span className="text-sm text-yellow-100/40 ml-3 font-sans">• no antes</span>}
-                    {format !== 'vegas' && includeAntes && <span className="text-sm text-yellow-100/40 ml-3 font-sans">• with {gameType === 'pokertour' ? 'SB antes' : 'antes'}</span>}
+                    {format !== 'vegas' && includeAntes && <span className="text-sm text-yellow-100/40 ml-3 font-sans">• with SB antes</span>}
                   </div>
                 </div>
                 <div className="text-center text-xs font-mono text-yellow-100/40">
