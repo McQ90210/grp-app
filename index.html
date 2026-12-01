@@ -172,6 +172,7 @@ function generateBlindStructure(buyIn, stackSize, numPlayers, durationMinutes, i
     }
     lastBB = bb;
     const sb = bb / 2;
+    // GRP plays antes the size of the small blind (club rule).
     const ante = includeAntes && i >= Math.floor(nPlayLevels / 3) ? sb : 0;
     levels.push({ sb, bb, ante, duration: levelLength, isBreak: false });
     playLevelCount++;
@@ -2876,7 +2877,10 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
         includeAntes
       );
     }
-    // Club rule: ante = small blind for all games, wherever a level has an ante.
+    // Club rule for every game type: wherever a level has an ante, it's
+    // the small blind. (Previously Poker Tour only; standard used BB/4 and
+    // Vegas a full BB, which put 50s back in play after the chip-up, e.g.
+    // a 750 ante at 1500/3000.)
     levels = levels.map((l) => (l.ante > 0 ? { ...l, ante: l.sb } : l));
     onStart({
       gameType,
@@ -4742,8 +4746,10 @@ function PokerTimerMain({ config, onReset, customSounds, onViewLeague, fbUser })
         window.speechSynthesis.speak(prime);
       } catch (e) { /* ignore */ }
     }
-    // Welcome message only on the very first start (level 1, full time, not yet started)
-    if (!isRunning && !hasStarted && currentLevel === 0 && timeLeft === levels[0].duration * 60) {
+    // Welcome message whenever play starts from the very top of level 1 at
+    // full time: the first start, and again if level 1 has been rewound to
+    // the start (scrub bar or SKIP BACK) and restarted.
+    if (!isRunning && currentLevel === 0 && timeLeft === levels[0].duration * 60) {
       speakWelcome();
       sendWledEffect('gameStart');
       setHasStarted(true);
@@ -4791,6 +4797,9 @@ function PokerTimerMain({ config, onReset, customSounds, onViewLeague, fbUser })
       const prev = currentLevel - 1;
       setCurrentLevel(prev);
       setTimeLeft(levels[prev].duration * 60);
+    } else {
+      // Already on level 1: SKIP BACK rewinds it to the start.
+      setTimeLeft(levels[0].duration * 60);
     }
   };
 
