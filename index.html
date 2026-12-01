@@ -12921,15 +12921,18 @@ function App() {
       setLiveResume(snap);
       setResumeChecked(true);
     };
-    if (fbReady && fbUser && window.GRP_DB && window.GRP_DB.getLiveGame) {
+    // Firestore reads are public, so look for the shared live game as soon
+    // as Firebase is ready, signed in or not. Gating this on fbUser raced
+    // the auth restore: on a fresh device the check ran before sign-in came
+    // back, found nothing, marked itself done and never looked again.
+    if (fbReady && window.GRP_DB && window.GRP_DB.getLiveGame) {
       window.GRP_DB.getLiveGame()
         .then((snap) => finish(snap || readLocal()))
         .catch(() => finish(readLocal()));
     } else if (fbReady) {
-      // Firebase ready but not signed in — fall back to localStorage.
       finish(readLocal());
     }
-  }, [fbReady, fbUser, resumeChecked]);
+  }, [fbReady, resumeChecked]);
 
   const dismissResume = async () => {
     try { localStorage.removeItem('grp-live-game'); } catch (_) {}
