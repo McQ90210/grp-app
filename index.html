@@ -119,68 +119,93 @@ const Award = (p) => <Icon {...p}><circle cx="12" cy="8" r="7"/><polyline points
 
 
 
-// Generate a blind structure from buy-in, stack, players, and target duration.
-function generateBlindStructure(buyIn, stackSize, numPlayers, durationMinutes, includeAntes) {
-  const targetFinalBB = Math.max(stackSize / 15, stackSize / 10);
+// Generate a blind structure from stack, players, target duration and format.
+//
+// "GRP shape" (agreed with Mark, Dec 2026, from the 1 Dec rebuy night:
+// 14 players, 6,000 stack, 4 hours, 20 min levels):
+//   - Start deep: first BB ~ stack / 60 (6,000 -> 50/100).
+//   - Rebuy games: rebuys close after ~45% of the play levels (level 5 of
+//     11), with a break straight after. No antes while rebuys are open.
+//   - Antes (when on) = the small blind. Rebuy games: from the first level
+//     after the rebuy break. Freezeouts: from a third of the way in.
+//   - The ladder skips any level whose SB needs a 50 once the 50s are
+//     coloured up (from 400/800 up every value is a multiple of 100), and
+//     BB is always exactly 2 x SB.
+//   - Finish target: by the end of the requested duration the BB is about
+//     total chips / 36, i.e. heads up with ~18 BB each. Rebuy games assume
+//     ~0.7 rebuys per player when estimating total chips.
+const GRP_BB_LADDER = [
+  100, 200, 300, 400, 600, 800, 1000, 1400, 2000, 3000, 4000, 6000, 8000,
+  10000, 14000, 20000, 30000, 40000, 60000, 80000, 100000, 140000, 200000,
+  300000, 400000, 600000, 800000, 1000000,
+];
+
+function generateBlindStructure(buyIn, stackSize, numPlayers, durationMinutes, includeAntes, format = 'rebuy') {
+  const isRebuy = format === 'rebuy';
 
   let levelLength;
   if (durationMinutes <= 90) levelLength = 15;
-  else if (durationMinutes <= 240) levelLength = 20;
+  else if (durationMinutes <= 270) levelLength = 20;
   else levelLength = 25;
-
-  const breakEveryNLevels = Math.max(3, Math.round(90 / levelLength));
   const breakLength = 10;
+  const breakEveryNLevels = Math.max(3, Math.round(100 / levelLength));
 
-  let nPlayLevels = Math.floor(durationMinutes / levelLength);
-  const estimatedBreaks = Math.floor(nPlayLevels / breakEveryNLevels);
-  nPlayLevels = Math.max(4, Math.floor((durationMinutes - estimatedBreaks * breakLength) / levelLength));
+  // How many play levels fit, allowing for roughly one break per block.
+  const estBreaks = Math.max(1, Math.floor(durationMinutes / (breakEveryNLevels * levelLength + breakLength)));
+  const nPlayLevels = Math.max(4, Math.floor((durationMinutes - estBreaks * breakLength) / levelLength));
 
-  // Natural poker BB schedule — strictly increasing, no awkward jumps.
-  //
-  // Chip-availability rule (applies to BOTH league + HR): 50-chips come
-  // OUT of play once blinds reach 500/1000. After that, the smallest
-  // denomination is 100, so every SB above 1000 must be payable in
-  // multiples of 100. That rules out BB=1500 (SB=750 → needs a 50) and
-  // similar half-hundred values — so we skip them entirely. 1000 jumps
-  // straight to 2000. From 2000 onwards every SB is already a clean
-  // multiple of 100 (or larger), no further skips needed.
-  const BB_SCHEDULE = [
-    100, 200, 300, 400, 500, 600, 800, 1000,
-    2000, 3000, 4000, 5000, 6000, 8000,
-    10000, 15000, 20000, 30000, 40000, 50000,
-    60000, 80000, 100000, 150000, 200000,
-  ];
+  // Start and end of the ladder.
+  const startTarget = stackSize / 60;
+  let startIdx = 0;
+  GRP_BB_LADDER.forEach((v, i) => {
+    if (Math.abs(v - startTarget) < Math.abs(GRP_BB_LADDER[startIdx] - startTarget)) startIdx = i;
+  });
+  const totalChips = stackSize * Math.max(2, numPlayers) * (isRebuy ? 1.7 : 1);
+  const endTarget = totalChips / 36;
+  let endIdx = GRP_BB_LADDER.findIndex((v) => v >= endTarget);
+  if (endIdx < 0) endIdx = GRP_BB_LADDER.length - 1;
+  endIdx = Math.max(startIdx + 1, endIdx);
 
-  // Pick a start index and end index into the schedule, then sample evenly.
-  const startBB = Math.max(100, BB_SCHEDULE.find((v) => v >= stackSize / 100) || 100);
-  const endBB = BB_SCHEDULE.find((v) => v >= targetFinalBB) || BB_SCHEDULE[BB_SCHEDULE.length - 1];
-
-  const startIdx = BB_SCHEDULE.indexOf(startBB);
-  const endIdx = Math.max(startIdx + 1, BB_SCHEDULE.indexOf(endBB));
+  // Rebuy cutoff: last play level (1-based count) on which rebuys are open.
+  const cutoffPlayLevel = isRebuy ? Math.max(3, Math.round(nPlayLevels * 0.45)) : null;
+  const anteFromPlayLevel = isRebuy ? cutoffPlayLevel + 1 : Math.floor(nPlayLevels / 3) + 1;
 
   const levels = [];
-  let playLevelCount = 0;
-  let lastBB = 0;
+  let rebuyCutoffIndex = null;
+  let lastIdx = -1;
+  let sinceBreak = 0;
   for (let i = 0; i < nPlayLevels; i++) {
-    // Linear interpolation through the schedule, ensuring strict increase.
+    // Walk the ladder evenly from start to end, one rung at a time at least.
     const t = nPlayLevels === 1 ? 0 : i / (nPlayLevels - 1);
     let idx = Math.round(startIdx + t * (endIdx - startIdx));
-    let bb = BB_SCHEDULE[Math.min(idx, BB_SCHEDULE.length - 1)];
-    if (bb <= lastBB) {
-      // Find the next schedule entry above lastBB
-      bb = BB_SCHEDULE.find((v) => v > lastBB) || lastBB + 1000;
-    }
-    lastBB = bb;
+    if (idx <= lastIdx) idx = lastIdx + 1;
+    idx = Math.min(idx, GRP_BB_LADDER.length - 1);
+    lastIdx = idx;
+    const bb = GRP_BB_LADDER[idx];
     const sb = bb / 2;
-    // GRP plays antes the size of the small blind (club rule).
-    const ante = includeAntes && i >= Math.floor(nPlayLevels / 3) ? sb : 0;
+    const playNo = i + 1;
+    const ante = includeAntes && playNo >= anteFromPlayLevel ? sb : 0;
     levels.push({ sb, bb, ante, duration: levelLength, isBreak: false });
-    playLevelCount++;
-    if (playLevelCount % breakEveryNLevels === 0 && i < nPlayLevels - 1) {
+    sinceBreak++;
+    const isLast = i === nPlayLevels - 1;
+    if (isRebuy && playNo === cutoffPlayLevel) {
+      rebuyCutoffIndex = levels.length - 1;
+      if (!isLast) {
+        levels.push({ sb: 0, bb: 0, ante: 0, duration: breakLength, isBreak: true });
+        sinceBreak = 0;
+      }
+    } else if (
+      !isLast
+      && sinceBreak >= breakEveryNLevels
+      && (nPlayLevels - playNo) >= 3
+      // Rebuy games: the first break is the one where rebuys close.
+      && !(isRebuy && playNo < cutoffPlayLevel)
+    ) {
       levels.push({ sb: 0, bb: 0, ante: 0, duration: breakLength, isBreak: true });
+      sinceBreak = 0;
     }
   }
-  return levels;
+  return { levels, rebuyCutoffIndex };
 }
 
 // Vegas-style blind structure — modelled on real casino structure sheets
@@ -2869,13 +2894,19 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
       rebuyCutoffLevel = vegasResult.rebuyCutoffIndex;
       rebuyCutoffLevelNumber = vegasResult.rebuyCutoffLevelNumber;
     } else {
-      levels = generateBlindStructure(
+      const std = generateBlindStructure(
         parseFloat(buyIn),
         avgStartingStack,
         playersArray.length,
         parseInt(duration),
-        includeAntes
+        includeAntes,
+        isFinal ? 'freezeout' : format
       );
+      levels = std.levels;
+      rebuyCutoffLevel = std.rebuyCutoffIndex;
+      rebuyCutoffLevelNumber = std.rebuyCutoffIndex == null
+        ? null
+        : levels.slice(0, std.rebuyCutoffIndex + 1).filter((l) => !l.isBreak).length;
     }
     // Club rule for every game type: wherever a level has an ante, it's
     // the small blind. (Previously Poker Tour only; standard used BB/4 and
