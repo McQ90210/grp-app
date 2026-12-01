@@ -6318,7 +6318,7 @@ function PokerTimerMain({ config, onReset, customSounds, onViewLeague, fbUser })
                   return (
                     <div key={idx}>
                       <div className={rowClass}>
-                        <div className="col-span-1 font-mono text-yellow-100/60 text-sm">{idx + 1}</div>
+                        <div className="col-span-1 font-mono text-yellow-100/60 text-sm">{lvl.isBreak ? '' : levels.slice(0, idx + 1).filter((l) => !l.isBreak).length}</div>
                         {lvl.isBreak ? (
                           <div className="col-span-8 font-mono text-blue-200 text-sm tracking-widest text-center">
                             ☕ BREAK
