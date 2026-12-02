@@ -1845,3 +1845,8 @@ exports.simulateGames = onCall(
     return { ok: true, ...writes };
   }
 );
+
+// ============================================================================
+// Public results website: pokerleaguehero.com/grp (Firebase Hosting rewrite).
+// ============================================================================
+exports.grpSite = require('./site')({ db, computeStandings, escape });

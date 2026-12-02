@@ -15,5 +15,28 @@
   ],
   "storage": {
     "rules": "storage.rules"
+  },
+  "hosting": {
+    "public": "hosting",
+    "ignore": [
+      "firebase.json",
+      "**/.*"
+    ],
+    "rewrites": [
+      {
+        "source": "/grp",
+        "function": {
+          "functionId": "grpSite",
+          "region": "europe-west2"
+        }
+      },
+      {
+        "source": "/grp/**",
+        "function": {
+          "functionId": "grpSite",
+          "region": "europe-west2"
+        }
+      }
+    ]
   }
 }
