@@ -2501,7 +2501,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
   // + game name field further down, both pokertour-only.
   const isCasual = gameType === 'highrollers' || gameType === 'pokertour';
   const [step, setStep] = useState(0);
-  const [buyIn, setBuyIn] = useState(isCasual ? '40' : '30');
+  const [buyIn, setBuyIn] = useState(isCasual ? '40' : isFinal ? '50' : '30');
   const [stackSize, setStackSize] = useState(isCasual ? '6000' : '10000');
   const [pokerTourGameName, setPokerTourGameName] = useState('');
   const [pokerTourWeight, setPokerTourWeight] = useState(3);
@@ -2553,7 +2553,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
   // upfront chip; cleared on confirm/cancel. Guards both directions so
   // a stray tap can't add or remove without an explicit yes.
   const [pendingUpfrontToggle, setPendingUpfrontToggle] = useState(null); // { pid, name, nextIsUpfront } | null
-  const [duration, setDuration] = useState('180');
+  const [duration, setDuration] = useState(isFinal ? '300' : '180');
   const [includeAntes, setIncludeAntes] = useState(false);
   // Vegas-only, default off. One optional add-on per player, same price
   // and chips as a rebuy, available in the same window as rebuys (up to
@@ -2621,8 +2621,20 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
       } else {
         setRoster(allMembers);
       }
-      // All start unchecked — admin picks who's actually playing tonight
-      setPlayingTonight(new Set());
+      // All start unchecked — admin picks who's actually playing tonight.
+      // Finals are the exception: the qualifiers ARE the field, so they're
+      // pre-selected and the WHO'S PLAYING step is skipped.
+      if (isFinal && leagueContext?.playerRoundTotals?.length) {
+        const qual = new Set(leagueContext.playerRoundTotals.map(({ player }) => (player.displayName || '').trim()));
+        const names = allMembers.map((p) => p.name).filter((n) => qual.has((n || '').trim()));
+        setPlayingTonight(new Set(names));
+        const owed = {};
+        names.forEach((n) => { owed[n] = false; });
+        setBuyInsPaidByName(owed);
+        setSubsPaidByName(owed);
+      } else {
+        setPlayingTonight(new Set());
+      }
       setRosterLoaded(true);
     };
 
@@ -3042,7 +3054,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
           <div key={step} className="step-content">
             {step === 0 && (
               <div>
-                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">STEP 1 OF 5</div>
+                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">{isFinal ? 'STEP 1 OF 3' : 'STEP 1 OF 5'}</div>
                 <div className="font-display text-3xl gold-text text-center mb-2">WHAT'S THE BUY-IN?</div>
                 <div className="text-yellow-100/50 text-center mb-8 text-sm">How much each player puts in to play</div>
                 <div className="relative max-w-xs mx-auto">
@@ -3435,7 +3447,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
 
             {step === 3 && (
               <div>
-                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">STEP 4 OF 5</div>
+                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">{isFinal ? 'STEP 2 OF 3' : 'STEP 4 OF 5'}</div>
                 <div className="font-display text-3xl gold-text text-center mb-2">HOW LONG?</div>
                 <div className="text-yellow-100/50 text-center mb-8 text-sm">Target tournament duration in minutes</div>
                 <div className="max-w-xs mx-auto">
@@ -3498,7 +3510,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
 
             {step === 4 && (
               <div>
-                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">STEP 5 OF 5</div>
+                <div className="font-mono text-xs text-yellow-500/60 tracking-widest mb-2 text-center">{isFinal ? 'STEP 3 OF 3' : 'STEP 5 OF 5'}</div>
                 <div className="font-display text-3xl gold-text text-center mb-6">READY TO PLAY</div>
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div className="p-4 rounded-xl bg-black/30 border border-yellow-500/10">
@@ -3511,7 +3523,7 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
                   </div>
                   <div className="p-4 rounded-xl bg-black/30 border border-yellow-500/10">
                     <div className="font-mono text-xs text-yellow-500/60 tracking-widest">STACK</div>
-                    <div className="font-display text-3xl text-emerald-200">{parseInt(stackSize).toLocaleString()}</div>
+                    <div className="font-display text-3xl text-emerald-200">{isFinal ? 'PTS + 10,000' : parseInt(stackSize).toLocaleString()}</div>
                   </div>
                   <div className="p-4 rounded-xl bg-black/30 border border-yellow-500/10">
                     <div className="font-mono text-xs text-yellow-500/60 tracking-widest">PLAYERS</div>
@@ -3546,13 +3558,15 @@ function SetupWizard({ onStart, customSounds, gameType = 'league', leagueContext
         )}
         <div className="flex gap-3 mt-6">
           {step > 0 && (
-            <button onClick={() => setStep(step - 1)} className="px-6 py-3 rounded-full bg-black/40 border border-yellow-500/20 text-yellow-100 font-mono text-sm hover:border-yellow-500/50 flex items-center gap-2">
+            <button onClick={() => setStep(isFinal && step === 3 ? 0 : step - 1)} className="px-6 py-3 rounded-full bg-black/40 border border-yellow-500/20 text-yellow-100 font-mono text-sm hover:border-yellow-500/50 flex items-center gap-2">
               <ChevronLeft size={16} /> BACK
             </button>
           )}
           <button
-            onClick={step === 4 ? finish : step === 2 ? handleSeatDrawTap : () => setStep(step + 1)}
-            disabled={!canAdvance()}
+            // Finals skip STARTING STACK (fixed: round points + 10,000) and
+            // WHO'S PLAYING (the qualifiers, pre-selected): 0 -> 3 -> 4.
+            onClick={step === 4 ? finish : step === 2 ? handleSeatDrawTap : () => setStep(isFinal && step === 0 ? 3 : step + 1)}
+            disabled={!canAdvance() || (isFinal && step === 0 && playersArray.length < 2)}
             className="flex-1 px-6 py-3 rounded-full font-display text-xl text-black disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             style={{ background: 'linear-gradient(135deg, #f4d03f, #d4ac0d)' }}
           >
