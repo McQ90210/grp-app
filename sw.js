@@ -1,6 +1,6 @@
 // GR Poker service worker — caches the app for offline use.
 
-const CACHE_NAME = 'gr-poker-v9.04';
+const CACHE_NAME = 'gr-poker-v9.05';
 const ASSETS = [
   './',
   './index.html',
