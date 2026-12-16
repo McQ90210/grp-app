@@ -134,6 +134,9 @@ const Award = (p) => <Icon {...p}><circle cx="12" cy="8" r="7"/><polyline points
 //   - Finish target: by the end of the requested duration the BB is about
 //     total chips / 36, i.e. heads up with ~18 BB each. Rebuy games assume
 //     ~0.7 rebuys per player when estimating total chips.
+// Club rule: the top 9 in a round's standings qualify for its final.
+const FINAL_QUALIFIERS = 9;
+
 const GRP_BB_LADDER = [
   100, 200, 300, 400, 600, 800, 1000, 1400, 2000, 3000, 4000, 6000, 8000,
   10000, 14000, 20000, 30000, 40000, 60000, 80000, 100000, 140000, 200000,
@@ -1814,9 +1817,21 @@ function LeagueContextScreen({ onConfirm, onBack, fbUser }) {
         totals[pid] = (totals[pid] || 0) + (pts || 0);
       });
     });
+    // Club rule: only the top 9 qualify for the round final. Order by
+    // points, then the league tiebreaks (money won this round, then KOs).
+    const won = {};
+    const kos = {};
+    games.forEach(g => {
+      const pays = g.payouts || {};
+      (g.finishOrder || []).forEach((pid, i) => {
+        if (pid) won[pid] = (won[pid] || 0) + (parseFloat(pays[String(i + 1)]) || 0);
+      });
+      (g.knockouts || []).forEach(k => { if (k.knocker) kos[k.knocker] = (kos[k.knocker] || 0) + 1; });
+    });
     return Object.entries(totals)
       .filter(([_, t]) => t > 0)
-      .sort((a, b) => b[1] - a[1])
+      .sort((a, b) => (b[1] - a[1]) || ((won[b[0]] || 0) - (won[a[0]] || 0)) || ((kos[b[0]] || 0) - (kos[a[0]] || 0)))
+      .slice(0, FINAL_QUALIFIERS)
       .map(([pid, total]) => ({ player: playersById[pid] || { displayName: pid, id: pid }, total }));
   })();
 
@@ -6886,14 +6901,14 @@ function PokerTimerMain({ config, onReset, customSounds, onViewLeague, fbUser })
                                   </div>
                                 )}
                               </div>
-                              {/* Only the top 10 make the round final — mark the
+                              {/* Only the top 9 make the round final — mark the
                                   cutoff so it's visible on the post-game overlay
                                   all season, not just at the end. */}
-                              {i === 9 && standingsRows.length > 10 && (
+                              {i === FINAL_QUALIFIERS - 1 && standingsRows.length > FINAL_QUALIFIERS && (
                                 <div className="relative my-2 py-1 text-center">
                                   <div className="absolute inset-x-0 top-1/2 border-t border-dashed border-yellow-500/30" />
                                   <span className="relative bg-black/40 px-2 font-mono text-[9px] text-yellow-300/60 tracking-widest">
-                                    TOP 10 QUALIFY FOR THE FINAL
+                                    TOP {FINAL_QUALIFIERS} QUALIFY FOR THE FINAL
                                   </span>
                                 </div>
                               )}
