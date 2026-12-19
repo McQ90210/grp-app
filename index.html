@@ -8991,6 +8991,16 @@ function LeagueDashboard({ onBack, fbUser }) {
     return () => { cancelled = true; };
   }, []);
 
+  // Private player fields (birthday, email, real name) only come back when
+  // signed in — refetch the roster when the signed-in user changes.
+  const fbUid = fbUser ? fbUser.uid : null;
+  const firstUidRef = useRef(true);
+  useEffect(() => {
+    if (firstUidRef.current) { firstUidRef.current = false; return; }
+    if (!window.GRP_DB) return;
+    window.GRP_DB.getAllPlayers().then(setPlayers).catch(() => {});
+  }, [fbUid]);
+
   // Load games for the selected season
   useEffect(() => {
     if (!activeSeasonId || !window.GRP_DB) return;

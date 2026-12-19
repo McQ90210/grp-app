@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  query, where, orderBy, limit, onSnapshot, serverTimestamp, writeBatch,
+  query, where, orderBy, limit, onSnapshot, serverTimestamp, writeBatch, deleteField,
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
@@ -47,28 +47,105 @@ window.GRP_FIREBASE = {
 // High-level functions for common operations. All async.
 
 // ------ PLAYERS ------
+// Player data is split in two (v9.07):
+//   players/{id}        public — displayName, sound, customSoundUrl, active, flags
+//   playerPrivate/{id}  admin only (firestore.rules) — email, birthday, realName
+// Readers get one merged object, as before: signed in, the private fields are
+// folded in; signed out they're simply absent (the private read is refused).
+// Writers pass one object too; upsertPlayer routes each field to its doc.
+const PRIVATE_PLAYER_FIELDS = ['email', 'birthday', 'realName'];
+
+function splitPlayer(data) {
+  const pub = {}; const priv = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (PRIVATE_PLAYER_FIELDS.includes(k)) priv[k] = v; else pub[k] = v;
+  }
+  return { pub, priv };
+}
+
+// Map of id -> private fields, or {} when signed out / not allowed.
+async function getPrivatePlayerMap() {
+  try { await auth.authStateReady(); } catch (e) {}
+  if (!auth.currentUser) return {};
+  try {
+    const snap = await getDocs(collection(db, 'playerPrivate'));
+    const map = {};
+    snap.docs.forEach(d => { map[d.id] = d.data(); });
+    return map;
+  } catch (e) {
+    return {};
+  }
+}
+
+// One-off move (v9.07) of private fields still sitting on public player docs
+// into playerPrivate. Runs when an admin loads the roster; a no-op once done.
+let migratingPrivate = null;
+async function movePrivateFieldsOff(docs) {
+  if (!auth.currentUser) return;
+  const batch = writeBatch(db);
+  let n = 0;
+  for (const d of docs) {
+    const data = d.data();
+    const priv = {}; const del = {};
+    for (const f of PRIVATE_PLAYER_FIELDS) {
+      if (!(f in data)) continue;
+      del[f] = deleteField();
+      if (data[f] !== null && data[f] !== undefined && data[f] !== '') priv[f] = data[f];
+    }
+    if (!Object.keys(del).length) continue;
+    n += 1;
+    if (Object.keys(priv).length) batch.set(doc(db, 'playerPrivate', d.id), priv, { merge: true });
+    batch.update(doc(db, 'players', d.id), del);
+  }
+  if (n) { await batch.commit(); console.log(`GRP: moved private fields for ${n} players`); }
+}
+
 async function getAllPlayers() {
-  const snap = await getDocs(collection(db, 'players'));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const [snap, priv] = await Promise.all([
+    getDocs(collection(db, 'players')),
+    getPrivatePlayerMap(),
+  ]);
+  const players = snap.docs.map(d => ({ id: d.id, ...d.data(), ...(priv[d.id] || {}) }));
+  if (auth.currentUser && !migratingPrivate
+      && snap.docs.some(d => PRIVATE_PLAYER_FIELDS.some(f => f in d.data()))) {
+    migratingPrivate = movePrivateFieldsOff(snap.docs)
+      .catch(e => console.warn('GRP: private-field move failed', e))
+      .finally(() => { migratingPrivate = null; });
+  }
+  return players;
 }
 
 async function getPlayer(id) {
   const snap = await getDoc(doc(db, 'players', id));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  if (!snap.exists()) return null;
+  let priv = {};
+  try { await auth.authStateReady(); } catch (e) {}
+  if (auth.currentUser) {
+    try {
+      const ps = await getDoc(doc(db, 'playerPrivate', id));
+      if (ps.exists()) priv = ps.data();
+    } catch (e) {}
+  }
+  return { id: snap.id, ...snap.data(), ...priv };
 }
 
 async function upsertPlayer(player) {
-  // player: { id?, displayName, realName?, birthday?, sound?, notes? }
+  // player: { id?, displayName, realName?, birthday?, email?, sound?, notes? }
   const id = player.id || player.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const data = { ...player };
   delete data.id;
-  await setDoc(doc(db, 'players', id), data, { merge: true });
+  const { pub, priv } = splitPlayer(data);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'players', id), pub, { merge: true });
+  if (Object.keys(priv).length) batch.set(doc(db, 'playerPrivate', id), priv, { merge: true });
+  await batch.commit();
   return id;
 }
 
 function subscribeToPlayers(callback) {
-  return onSnapshot(collection(db, 'players'), (snap) => {
-    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  return onSnapshot(collection(db, 'players'), async (snap) => {
+    const priv = await getPrivatePlayerMap();
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data(), ...(priv[d.id] || {}) })));
   });
 }
 
@@ -181,7 +258,9 @@ async function bulkImport({ players, seasons, games }) {
     const id = p.id || p.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const data = { ...p };
     delete data.id;
-    batch.set(doc(db, 'players', id), data);
+    const { pub, priv } = splitPlayer(data);
+    batch.set(doc(db, 'players', id), pub);
+    if (Object.keys(priv).length) batch.set(doc(db, 'playerPrivate', id), priv);
   }
   for (const s of seasons || []) {
     const id = s.id;

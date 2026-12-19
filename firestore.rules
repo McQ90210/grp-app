@@ -1,0 +1,62 @@
+rules_version = '2';
+
+// Firestore rules for GRP Berkhamsted (v9.07).
+//
+// Public: league data anyone can see in the app or results site — games,
+// seasons, the live game, and each player's public profile (display name,
+// sound, flags).
+// Admin only: playerPrivate (email, birthday, real name) and emailLog.
+// Writes: admins only. Cloud Functions use the Admin SDK and bypass these.
+//
+// Admins are listed by Firebase Auth UID, not "any signed-in user": Email/
+// Password sign-up is open by default, so anyone could otherwise create an
+// account with the public web config and get admin access. To add an admin,
+// create their account in the Firebase console (Authentication → Users),
+// add the UID here and run: firebase deploy --only firestore:rules,storage
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in [
+        '8g1T3NzmfpYXbQ1BRDzCMO7mZSx2',
+        'NK2p1vu6y2Uj2DkrTI1OBCGq9hh2',
+        'wrQdBmS7NKVq5SvCZectIRd81ur1'
+      ];
+    }
+
+    match /players/{id} {
+      allow read: if true;
+      // Private fields belong in playerPrivate — refuse them here.
+      allow write: if isAdmin()
+        && !request.resource.data.keys().hasAny(['email', 'birthday', 'realName']);
+      allow delete: if isAdmin();
+    }
+
+    match /playerPrivate/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /games/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /seasons/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /liveGames/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /emailLog/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

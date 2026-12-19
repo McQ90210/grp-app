@@ -91,9 +91,17 @@ async function getAllHRGames() {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+// Public player docs merged with their admin-only playerPrivate docs
+// (email, birthday, realName — moved there in v9.07 so they aren't
+// world-readable). The Admin SDK bypasses rules, so both are readable here.
 async function getAllPlayers() {
-  const snap = await db.collection('players').get();
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const [snap, privSnap] = await Promise.all([
+    db.collection('players').get(),
+    db.collection('playerPrivate').get(),
+  ]);
+  const priv = {};
+  privSnap.docs.forEach((d) => { priv[d.id] = d.data(); });
+  return snap.docs.map((d) => ({ id: d.id, ...d.data(), ...(priv[d.id] || {}) }));
 }
 
 async function getSeason(seasonId) {
