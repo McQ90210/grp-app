@@ -701,7 +701,7 @@ function renderResultsEmail({ game, season, standings, players, recap }) {
   <div style="max-width:520px;margin:0 auto;padding:28px 26px 24px;color:${TEXT_LIGHT};">
 
     <div style="text-align:center;margin:0 0 12px;">
-      <img src="https://mcq90210.github.io/grp-app/logos/email-logo.png"
+      <img src="https://gr-poker.web.app/grp/logos/email-logo.png"
            alt="GRP Berkhamsted Poker"
            width="280"
            style="display:block;margin:0 auto;max-width:280px;width:100%;height:auto;border:0;outline:none;text-decoration:none;" />
@@ -848,7 +848,7 @@ function renderHRResultsEmail({ game, players, allHRGames, recap }) {
   <div style="max-width:520px;margin:0 auto;padding:28px 26px 24px;color:${TEXT_LIGHT};">
 
     <div style="text-align:center;margin:0 0 12px;">
-      <img src="https://mcq90210.github.io/grp-app/logos/email-logo.png"
+      <img src="https://gr-poker.web.app/grp/logos/email-logo.png"
            alt="GRP Berkhamsted Poker"
            width="280"
            style="display:block;margin:0 auto;max-width:280px;width:100%;height:auto;border:0;outline:none;text-decoration:none;" />
@@ -892,7 +892,7 @@ function renderHRResultsEmail({ game, players, allHRGames, recap }) {
 
     <div style="margin-top:28px;padding-top:14px;border-top:1px solid rgba(20,163,123,0.18);color:#6b7280;font-size:11px;text-align:center;letter-spacing:0.05em;">
       Greene Room Poker, Berkhamsted &nbsp;·&nbsp;
-      <a href="https://mcq90210.github.io/grp-app/" style="color:${BRAND_GREEN_LIGHT};text-decoration:none;">View full history</a>
+      <a href="https://gr-poker.web.app/grp/" style="color:${BRAND_GREEN_LIGHT};text-decoration:none;">View full history</a>
     </div>
   </div>
 </body>

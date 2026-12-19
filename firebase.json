@@ -18,25 +18,48 @@
   },
   "hosting": {
     "public": "hosting",
+    "predeploy": [
+      "node scripts/build-hosting.js"
+    ],
     "ignore": [
       "firebase.json",
       "**/.*"
     ],
+    "trailingSlash": true,
+    "redirects": [
+      {
+        "source": "/grp/round/:id",
+        "destination": "/grp/results/round/:id/",
+        "type": 301
+      },
+      {
+        "source": "/grp/game/:id",
+        "destination": "/grp/results/game/:id/",
+        "type": 301
+      }
+    ],
     "rewrites": [
       {
-        "source": "/grp",
+        "source": "/grp/results",
         "function": {
           "functionId": "grpSite",
           "region": "europe-west2"
         }
       },
       {
-        "source": "/grp/**",
+        "source": "/grp/results/**",
         "function": {
           "functionId": "grpSite",
           "region": "europe-west2"
         }
       }
+    ],
+    "headers": [
+      { "source": "/grp/", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/grp/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/grp/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/grp/firebase-init.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+      { "source": "/grp/manifest.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
     ]
   }
 }

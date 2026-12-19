@@ -17,3 +17,6 @@ functions/firebase-debug.*.log
 firebase-debug.log
 firebase-debug.*.log
 .firebase/
+
+# Firebase Hosting build output (scripts/build-hosting.js)
+hosting/grp/

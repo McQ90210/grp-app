@@ -1,22 +1,24 @@
-// Public league results site: pokerleaguehero.com/grp/...
+// Public league results site: pokerleaguehero.com/grp/results/...
 //
-// Served through Firebase Hosting, which rewrites /grp and /grp/** to this
+// Served through Firebase Hosting, which rewrites /grp/results and
+// /grp/results/** to this
 // function. Pages are rendered on the server from Firestore with the Admin
 // SDK, so the website never exposes the database to the browser and shows
 // no personal data (no emails, no birthdays). Hosting's CDN caches each page
 // for a few minutes, so a busy night costs almost nothing.
 //
 // Routes:
-//   /grp                    current (or most recent) round: standings + games
-//   /grp/round/{seasonId}   any round
-//   /grp/game/{gameId}      one league game's result
+//   /grp/results/                   current (or most recent) round
+//   /grp/results/round/{seasonId}/  any round
+//   /grp/results/game/{gameId}/     one league game's result
+// (/grp/ itself is the app; old /grp/round|game links redirect here.)
 //
 // Club rule: the top 9 in a round's standings qualify for the round final.
 
 const { onRequest } = require('firebase-functions/v2/https');
 
 const QUALIFY = 9;
-const BASE = '/grp';
+const BASE = '/grp/results';
 
 module.exports = function makeGrpSite({ db, computeStandings, escape }) {
   async function load() {
@@ -120,7 +122,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
 
     const gameCards = sGames.slice().reverse().map((g) => {
       const winner = (g.finishOrder || [])[0];
-      return `<a class="card" href="${BASE}/game/${encodeURIComponent(g.id)}">
+      return `<a class="card" href="${BASE}/game/${encodeURIComponent(g.id)}/">
 <div class="t">${g.isFinal ? 'The Final' : `Game ${g.gameNumber}`}${g.isFinal ? '<span class="pill">FINAL</span>' : ''}</div>
 <div class="m">${escape(niceDate(g.date))}</div>
 <div class="m">${winner ? `Won by ${escape(nameOf(winner))}` : 'Result pending'} · ${(g.attendees || []).length} players</div></a>`;
@@ -131,7 +133,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);color:v
     const rebuys = sGames.reduce((a, g) => a + (g.totalRebuys || 0), 0);
     const players_ = new Set(sGames.flatMap((g) => g.attendees || [])).size;
 
-    const roundLinks = seasons.map((s) => `<a href="${BASE}/round/${encodeURIComponent(s.id)}"${s.id === season.id ? ' class="on"' : ''}>${escape(s.name || s.id)}</a>`).join('');
+    const roundLinks = seasons.map((s) => `<a href="${BASE}/round/${encodeURIComponent(s.id)}/"${s.id === season.id ? ' class="on"' : ''}>${escape(s.name || s.id)}</a>`).join('');
 
     const body = `<div class="kick">GRP Berkhamsted · League</div>
 <h1>${escape(season.name || season.id)}</h1>
@@ -167,7 +169,7 @@ ${seasons.length > 1 ? `<h2>Rounds</h2><div class="rounds">${roundLinks}</div>` 
 <td class="num hide-sm">${kos[pid] || ''}</td><td class="num">${pay ? money(pay) : ''}</td>
 ${game.isFinal ? '' : `<td class="num">${pts[pid] ? fmt(pts[pid]) : ''}</td>`}</tr>`;
     }).join('');
-    const body = `<a class="back" href="${BASE}/round/${encodeURIComponent(game.seasonId)}">← ${escape(season?.name || 'Back to the round')}</a>
+    const body = `<a class="back" href="${BASE}/round/${encodeURIComponent(game.seasonId)}/">← ${escape(season?.name || 'Back to the round')}</a>
 <div class="kick">GRP Berkhamsted · ${game.isFinal ? 'Round final' : `League game ${game.gameNumber}`}</div>
 <h1>${game.isFinal ? 'The Final' : `Game ${game.gameNumber}`}</h1>
 <p class="sub">${escape(niceDate(game.date))} · ${(game.attendees || []).length} players${game.pot ? ` · ${money(game.pot)} pot` : ''}${game.totalRebuys ? ` · ${game.totalRebuys} rebuys` : ''}</p>
@@ -179,14 +181,16 @@ ${game.isFinal ? '' : `<td class="num">${pts[pid] ? fmt(pts[pid]) : ''}</td>`}</
 
   function notFound() {
     return page({ title: 'Not found', body: `<div class="kick">GRP Berkhamsted</div><h1>Not found</h1>
-<p class="sub">That page doesn't exist. <a href="${BASE}">Back to the league</a></p>` });
+<p class="sub">That page doesn't exist. <a href="${BASE}/">Back to the league</a></p>` });
   }
 
   return onRequest({ region: 'europe-west2', memory: '256MiB', maxInstances: 5 }, async (req, res) => {
     try {
       const path = req.path.replace(/\/+$/, '') || '/';
-      const parts = path.split('/').filter(Boolean); // ['grp', ...]
-      if (parts[0] !== 'grp') { res.redirect(302, BASE); return; }
+      // ['grp', 'results', ...] -> [...]
+      const all = path.split('/').filter(Boolean);
+      if (all[0] !== 'grp' || all[1] !== 'results') { res.redirect(302, `${BASE}/`); return; }
+      const parts = ['results', ...all.slice(2)];
       const data = await load();
       let html;
       let status = 200;
